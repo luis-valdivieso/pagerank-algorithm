@@ -1,0 +1,46 @@
+# --- LaTeX / Beamer auxiliary build files ---
+# (No se ignoran los .pdf finales para poder versionar plots/, presentation.pdf y memoria.pdf)
+*.aux
+*.log
+*.out
+*.toc
+*.lof
+*.lot
+*.nav
+*.snm
+*.vrb
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+*.bbl
+*.blg
+*.bcf
+*.run.xml
+*.idx
+*.ilg
+*.ind
+*.dvi
+*.xdv
+*.ps
+*.thm
+*.lol
+
+# --- R / RStudio ---
+.Rhistory
+.RData
+.Ruserdata
+.Rapp.history
+.Rproj.user/
+Rplots.pdf
+.Renviron
+
+# --- Sistema operativo, editores y temporales ---
+.DS_Store
+Thumbs.db
+*~
+*.swp
+*.swo
+*.tmp
+.vscode/
+.idea/
