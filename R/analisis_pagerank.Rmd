@@ -289,3 +289,202 @@ ggsave("../plots/02_degree_vs_pagerank.pdf", p_scatter, width = 8.5, height = 3.
 
 En el mapa se distingue el núcleo del continente frente al subsistema de Alaska, aislado geográficamente pero con muchísimo tráfico interno. El gráfico de dispersión confirma una relación lineal fuerte con el grado ($R^2 = 0{,}89$), pero varios aeropuertos de Alaska quedan muy por encima de la recta de ajuste: los de grado medio como `FAI`, `ANC` y `BET` (en gris porque suben menos de 80 puestos) y el grupo destacado en rojo que gana 80 o más posiciones (`MRI`, $+225$).
 
+# Sensibilidad al parámetro $\alpha$
+
+Evaluamos la velocidad de convergencia y la estabilidad frente a $\alpha \in \{0{,}50,\, 0{,}85,\, 0{,}95,\, 0{,}99\}$.
+
+```{r sensibilidad-alpha, fig.width=9.0, fig.height=3.7}
+alphas <- c(0.50, 0.85, 0.95, 0.99)
+conv_runs <- list()
+tab_alpha <- data.frame()
+
+for (al in alphas) {
+  ref_al <- page_rank(g, damping = al)$vector
+  run_al <- pagerank_potencias(P, a, alpha = al, tol = 1e-10, max_iter = 1000, ref_pi = ref_al)
+  conv_runs[[as.character(al)]] <- run_al
+  h <- run_al$history
+  k_tau99 <- h$iter[which(h$tau >= 0.99)[1]]
+  k_tau999 <- h$iter[which(h$tau >= 0.999)[1]]
+  tab_alpha <- rbind(tab_alpha, data.frame(
+    alpha = al,
+    Iter_reales = run_al$iter,
+    Iter_tau_099 = k_tau99,
+    Iter_tau_0999 = k_tau999,
+    Tau_vs_085 = round(cor(run_al$pi, pi_ref, method = "kendall"), 4)
+  ))
+}
+kable(tab_alpha, caption = "Convergencia (tol = 1e-10) y correlación tau de Kendall frente a alpha = 0.85.")
+
+df_conv <- do.call(rbind, lapply(alphas, function(al) {
+  h <- conv_runs[[as.character(al)]]$history
+  h$alpha_lbl <- sprintf("alpha = %.2f", al)
+  h$teor <- h$res_l1[1] * al^(h$iter - 1)
+  h
+}))
+df_conv$alpha_lbl <- factor(df_conv$alpha_lbl, levels = sprintf("alpha = %.2f", alphas))
+cols_a <- c("alpha = 0.50" = "forestgreen", "alpha = 0.85" = "darkorange",
+            "alpha = 0.95" = "steelblue", "alpha = 0.99" = "firebrick")
+
+p_res <- ggplot(df_conv[df_conv$iter <= 120, ], aes(x = iter, color = alpha_lbl)) +
+  geom_line(aes(y = pmax(res_l1, 1e-12)), linewidth = 0.85) +
+  geom_line(aes(y = pmax(teor, 1e-12)), linetype = "dashed", linewidth = 0.5) +
+  scale_y_log10(breaks = 10^seq(-10, 0, by = 2)) +
+  scale_color_manual(values = cols_a) +
+  coord_cartesian(ylim = c(1e-10, 1)) +
+  labs(title = "Decaimiento del residuo L1 (discontinua: alpha^k)",
+       x = "Iteración (k)", y = "Residuo L1 (escala log)", color = NULL) +
+  theme_bw(base_size = 8.8) +
+  theme(plot.title = element_text(size = 9.2),
+        legend.position = c(0.24, 0.28),
+        legend.background = element_rect(fill = "white", color = "gray80"),
+        panel.grid.minor = element_blank())
+
+p_tau <- ggplot(df_conv[df_conv$iter <= 35, ], aes(x = iter, y = tau, color = alpha_lbl)) +
+  geom_hline(yintercept = 0.99, linetype = "dotted", color = "gray40", linewidth = 0.65) +
+  geom_line(linewidth = 0.85) +
+  annotate("text", x = 28, y = 0.975, label = "tau = 0.99", size = 2.8, color = "gray35") +
+  scale_color_manual(values = cols_a) +
+  coord_cartesian(ylim = c(0.65, 1.005)) +
+  labs(title = "Estabilización del ordenamiento (tau de Kendall)",
+       x = "Iteración (k)", y = "Correlación tau de Kendall", color = NULL) +
+  theme_bw(base_size = 8.8) +
+  theme(plot.title = element_text(size = 9.2),
+        legend.position = c(0.79, 0.25),
+        legend.background = element_rect(fill = "white", color = "gray80"),
+        panel.grid.minor = element_blank())
+
+g_conv <- grid.arrange(p_res, p_tau, ncol = 2)
+ggsave("../plots/03_convergence_alpha.pdf", g_conv, width = 9.0, height = 3.7)
+```
+
+Como cabía esperar, conforme $\alpha$ sube hacia $1$ las iteraciones necesarias se multiplican (de $26$ en $\alpha=0{,}50$ hasta el tope de $1000$ en $\alpha=0{,}99$), aunque la ordenación ya queda estabilizada por encima de $\tau = 0{,}99$ tras muy pocas pasadas.
+
+# Comparativa de solucionadores en R: Potencias, PRPACK y Arnoldi
+
+En `igraph`, `page_rank()` utiliza por defecto el motor `algo = "prpack"`, pero permite forzar el método espectral de Arnoldi mediante `algo = "arpack"`. Comparamos ambos frente a nuestro método de las potencias para $\alpha \in \{0{,}50,\, 0{,}85,\, 0{,}95,\, 0{,}99\}$, midiendo productos matriz-vector, tiempo medio de ejecución y estabilidad numérica de `arpack` sobre $50$ llamadas con vector inicial aleatorio.
+
+```{r comparativa-arnoldi, fig.width=9.0, fig.height=3.7}
+set.seed(123)
+res_solvers <- data.frame()
+resumen_fallos <- character()
+
+for (al in alphas) {
+  r_pr <- page_rank(g, algo = "prpack", damping = al)
+  t_pr <- mean(replicate(30, system.time(page_rank(g, algo = "prpack", damping = al))[3])) * 1000
+
+  n_rep <- 50
+  t_ar <- iter_ar <- numop_ar <- l1_ar <- info_ar <- numeric(n_rep)
+  neg_ar <- logical(n_rep)
+  for (i in 1:n_rep) {
+    t0 <- proc.time()[3]
+    r_ar <- page_rank(g, algo = "arpack", damping = al)
+    t_ar[i] <- (proc.time()[3] - t0) * 1000
+    iter_ar[i] <- r_ar$options$iter
+    numop_ar[i] <- r_ar$options$numop
+    info_ar[i] <- r_ar$options$info
+    neg_ar[i] <- any(r_ar$vector < 0)
+    l1_ar[i] <- sum(abs(r_ar$vector - r_pr$vector))
+  }
+
+  validas <- l1_ar < 1e-6
+  if (any(!validas)) {
+    resumen_fallos <- c(resumen_fallos, sprintf(
+      "alpha = %.2f: %d fallos | info == 0 en %d/%d | entradas < 0 en %d/%d",
+      al, sum(!validas), sum(info_ar[!validas] == 0), sum(!validas),
+      sum(neg_ar[!validas]), sum(!validas)
+    ))
+  }
+
+  res_solvers <- rbind(res_solvers, data.frame(
+    alpha = al,
+    MatVec_Potencias = conv_runs[[as.character(al)]]$iter,
+    MatVec_Arnoldi = round(median(numop_ar[validas]), 0),
+    Reinicios_Arnoldi = round(median(iter_ar[validas]), 0),
+    Tiempo_PRPACK_ms = round(t_pr, 2),
+    Tiempo_ARPACK_ms = round(mean(t_ar), 2),
+    Error_L1_mediana = formatC(median(l1_ar[validas]), format = "e", digits = 2),
+    Fallos_ARPACK = sprintf("%d/%d", sum(!validas), n_rep)
+  ))
+}
+kable(res_solvers, caption = "Comparativa entre Potencias, PRPACK y Arnoldi (ARPACK) en USairports.")
+cat("Comprobación de fallos silenciosos en ARPACK:\n", paste(resumen_fallos, collapse = "\n"), "\n", sep = "")
+
+df_ops <- rbind(
+  data.frame(alpha = factor(sprintf("%.2f", res_solvers$alpha)),
+             ops = res_solvers$MatVec_Potencias,
+             Metodo = "Potencias (tol = 1e-10)"),
+  data.frame(alpha = factor(sprintf("%.2f", res_solvers$alpha)),
+             ops = res_solvers$MatVec_Arnoldi,
+             Metodo = "Arnoldi (ARPACK)")
+)
+
+p_ops <- ggplot(df_ops, aes(x = alpha, y = ops, color = Metodo, shape = Metodo, group = Metodo)) +
+  geom_line(linewidth = 0.85) +
+  geom_point(size = 2.3) +
+  annotate("text", x = 3.55, y = 1150, label = "tope = 1000 (no converge)", size = 2.6, color = "gray35") +
+  scale_y_log10() +
+  scale_color_manual(values = c("steelblue", "darkorange")) +
+  scale_shape_manual(values = c(19, 17)) +
+  coord_cartesian(ylim = c(20, 1500)) +
+  labs(title = "Productos matriz-vector necesarios",
+       x = "Factor de amortiguación (alpha)", y = "Productos matriz-vector (escala log)",
+       color = NULL, shape = NULL) +
+  theme_bw(base_size = 8.8) +
+  theme(plot.title = element_text(size = 9.2),
+        legend.position = c(0.32, 0.82),
+        legend.text = element_text(size = 7.8),
+        legend.background = element_rect(fill = "white", color = "gray80"),
+        panel.grid.minor = element_blank())
+
+df_time <- rbind(
+  data.frame(alpha = factor(sprintf("%.2f", res_solvers$alpha)),
+             ms = res_solvers$Tiempo_PRPACK_ms,
+             Metodo = "PRPACK (por defecto)"),
+  data.frame(alpha = factor(sprintf("%.2f", res_solvers$alpha)),
+             ms = res_solvers$Tiempo_ARPACK_ms,
+             Metodo = "Arnoldi (ARPACK)")
+)
+
+p_time <- ggplot(df_time, aes(x = alpha, y = ms, color = Metodo, shape = Metodo, group = Metodo)) +
+  geom_line(linewidth = 0.85) +
+  geom_point(size = 2.3) +
+  scale_color_manual(values = c("steelblue", "forestgreen")) +
+  scale_shape_manual(values = c(19, 15)) +
+  labs(title = "Tiempo medio de ejecución en igraph",
+       x = "Factor de amortiguación (alpha)", y = "Tiempo medio (ms)",
+       color = NULL, shape = NULL) +
+  theme_bw(base_size = 8.8) +
+  theme(plot.title = element_text(size = 9.2),
+        legend.position = c(0.34, 0.82),
+        legend.text = element_text(size = 7.8),
+        legend.background = element_rect(fill = "white", color = "gray80"),
+        panel.grid.minor = element_blank())
+
+g_sol <- grid.arrange(p_ops, p_time, ncol = 2)
+ggsave("../plots/04_arnoldi_vs_prpack.pdf", g_sol, width = 9.0, height = 3.7)
+```
+
+Con $\alpha = 0{,}99$, el método de las potencias agota las $1000$ iteraciones sin converger y `prpack` supera los diez milisegundos, mientras que Arnoldi sube solo de $70$ a unos $130$ productos matriz-vector y termina antes. Para $\alpha = 0{,}85$ (y hasta $\alpha = 0{,}95$), en cambio, el motor por defecto `prpack` es más rápido porque evita ortogonalizar vectores de Krylov; además, `arpack` con arranque aleatorio sufre fallos silenciosos en varias de las $50$ ejecuciones (devuelve `info = 0` con entradas negativas), así que si se fuerza este método conviene comprobar siempre que el vector resultante no tenga componentes negativas.
+
+# PageRank personalizado desde Anchorage (`ANC`)
+
+Concentramos el vector de teletransporte en Anchorage ($v^T = e_{\text{ANC}}^T$) manteniendo intacta la estructura de rutas $P$.
+
+```{r ppr-anc}
+v_anc <- as.numeric(V(g)$name == "ANC")
+ppr_anc <- pagerank_potencias(P, a, alpha = 0.85, v = v_anc, tol = 1e-10)
+top_ppr <- order(ppr_anc$pi, decreasing = TRUE)[1:6]
+
+tab_ppr <- data.frame(
+  Rank_PPR = 1:6,
+  IATA = V(g)$name[top_ppr],
+  Ciudad = V(g)$City[top_ppr],
+  PPR_pct = round(100 * ppr_anc$pi[top_ppr], 3),
+  Rank_Global = rank_pr[top_ppr]
+)
+kable(tab_ppr, row.names = FALSE, caption = "Top-6 de PageRank personalizado desde Anchorage (v^T = e_ANC).")
+```
+
+Al fijar $v^T = e_{\text{ANC}}^T$, el peso deja de repartirse por los grandes aeropuertos del continente y los seis primeros puestos pasan a ser aeropuertos de Alaska (`ANC`, `FAI`, `ILI`, `OTZ`, `AKN` y `BET`).
+
+*Nota: se han utilizado de forma puntual herramientas de IA generativa como apoyo en la depuración de código R y revisión de formato, validando personalmente las ejecuciones y resultados.*
