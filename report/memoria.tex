@@ -1,0 +1,173 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage[margin=1.95cm,top=1.80cm,bottom=1.80cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xcolor}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{placeins}
+\usepackage[colorlinks=true,linkcolor=ugrnavy,citecolor=ugrnavy,urlcolor=ugrteal]{hyperref}
+
+\definecolor{ugrnavy}{HTML}{1B365D}
+\definecolor{ugrteal}{HTML}{117A65}
+\definecolor{ugrorange}{HTML}{D95F02}
+
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{\small\textcolor{gray}{AED \textbar\ Doble Grado en Inf. y Matemáticas (UGR)}}
+\rhead{\small\textcolor{gray}{PageRank y método de Arnoldi}}
+\cfoot{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+\setlist{nosep,leftmargin=1.5em}
+\setlength{\parskip}{0.18em}
+
+\begin{document}
+\shorthandoff{"}
+\thispagestyle{plain}
+
+\begin{center}
+  {\small\textsc{Universidad de Granada \textbar\ Doble Grado en Ingeniería Informática y Matemáticas}}\\[0.3em]
+  {\LARGE\bfseries\color{ugrnavy} El algoritmo PageRank de Google}\\[0.2em]
+  {\large Definición, método de Arnoldi y análisis exploratorio en R}\\[0.5em]
+  {\normalsize Luis Esteban Valdivieso González \quad|\quad Análisis Exploratorio de Datos \quad|\quad Diciembre de 2026}
+\end{center}
+\vspace{0.15em}
+\hrule
+\vspace{0.5em}
+
+\noindent\textbf{Resumen.} PageRank \cite{page1998} asigna una puntuación de importancia a cada vértice de un grafo dirigido sin usar etiquetas previas a partir de una cadena de Markov finita. Desde la matriz de adyacencia se aplican dos correcciones para obtener una matriz de transición estocástica por filas que garantiza una distribución estacionaria única mediante el Teorema de Perron-Frobenius \cite{langville2004,hastie2009}. En la práctica, el modelo estático inicial dejó de usarse en solitario por su sensibilidad a enlaces artificiales y la rigidez de un único ranking global, lo que llevó a variantes personalizadas. Para redes grandes se estudia cómo evitar matrices densas con el método de las potencias y cómo trabaja el método de Arnoldi (\texttt{algo = "arpack"} en R) \cite{lehoucq1998}; también se justifica por qué la aproximación de Nyström usada en MDS \cite{williams2001} no cumple las hipótesis de simetría y positividad de este problema. Por último, probamos este algoritmo en R sobre la red aérea \texttt{USairports} ($N=755$, $|E|=8\,228$). Las medidas resistentes detectan aeropuertos de enlace en Alaska que no destacan por grado simple, y la comparativa de solucionadores muestra cuándo compensa forzar Arnoldi frente al motor por defecto \texttt{algo = "prpack"} y qué fallos numéricos aparecen. Todo el desarrollo en R está recogido en \texttt{R/analisis\_pagerank.Rmd}.
+
+% ==============================================================================
+\section{Introducción}
+% ==============================================================================
+
+Aunque PageRank nació en 1998 para ordenar páginas web y los buscadores actuales combinan muchas otras señales más allá de los enlaces, la idea sigue usándose en problemas muy distintos sobre redes. Su variante personalizada se utiliza en sistemas de recomendación para sugerir usuarios o contenidos próximos dentro de un grafo de interacciones, y en redes de transporte, flujos financieros o citas científicas ayuda a detectar nodos de paso importantes que quedan ocultos con conteos simples de enlaces entrantes y salientes. En este trabajo analizamos su funcionamiento matemático, sus limitaciones en versión estática y el cálculo eficiente mediante potencias y el método de Arnoldi aplicado a la red aérea estadounidense \texttt{USairports}.
+
+En un grafo dirigido $G=(V,E)$ donde no existe una variable respuesta (es decir, no disponemos de una etiqueta o puntuación previa que indique qué nodos son importantes), un primer objetivo exploratorio consiste en ordenar los vértices según su peso estructural. Desde el punto de vista del Análisis Exploratorio de Datos (AED) planteado por Tukey \cite{tukey1977}, conviene mirar con desconfianza los resúmenes numéricos demasiado simples antes de sacar conclusiones. Medir la importancia de un nodo contando únicamente cuántas aristas llegan a él (su grado de entrada) o cuántas salen parte de suponer que todas las conexiones pesan lo mismo. En redes reales esa hipótesis falla con facilidad: un nodo puede recibir decenas de enlaces desde páginas marginales sin apenas relevancia, mientras otro recibe un solo enlace procedente de un nodo muy importante \cite{page1998,hastie2009}.
+
+\begin{figure}[ht!]
+\centering
+\begin{tikzpicture}[
+  hub/.style={circle,draw=ugrnavy,fill=ugrnavy!14,thick,minimum size=7.5mm,font=\small\bfseries},
+  norm/.style={circle,draw=gray!70,fill=gray!12,thick,minimum size=6.5mm,font=\small},
+  arr/.style={-{Stealth[length=2mm]},thick,draw=gray!75}
+]
+  \node[hub] (H) at (0, 1.25) {$H$};
+  \node[hub] (A) at (3.5, 1.25) {$A$};
+  \draw[arr,ugrnavy] (H) -- node[above=2pt,font=\scriptsize]{1 enlace de alto peso} (A);
+  \node[right=0.3cm of A,align=left,font=\scriptsize] {$d_{\text{in}}(A)=1$, pero hereda peso de $H$};
+
+  \node[norm] (P1) at (-0.5, 0.35) {$P_1$};
+  \node[norm] (P2) at (-0.5, -0.35) {$P_2$};
+  \node[norm] (P3) at (-0.5, -1.05) {$P_3$};
+  \node[norm] (B)  at (3.5, -0.35) {$B$};
+  \draw[arr] (P1) -- (B);
+  \draw[arr] (P2) -- node[fill=white,inner sep=1.2pt,font=\scriptsize]{3 enlaces débiles} (B);
+  \draw[arr] (P3) -- (B);
+  \node[right=0.3cm of B,align=left,font=\scriptsize] {$d_{\text{in}}(B)=3$, solo desde nodos periféricos};
+\end{tikzpicture}
+\caption{Comparación entre grado de entrada y PageRank: $A$ recibe una única conexión desde un nodo central $H$, mientras que $B$ acumula tres conexiones desde nodos periféricos \cite{page1998}.}
+\label{fig:grado_vs_pr}
+\end{figure}
+
+La idea de PageRank sustituye ese conteo directo por una definición recursiva. Un nodo $i$ gana importancia si otros nodos importantes apuntan hacia él, pero la influencia que transmite cada nodo emisor $j$ se divide a partes iguales entre sus $d_j^{\text{out}}$ enlaces salientes (Figura~\ref{fig:grado_vs_pr}). Dividir por el grado de salida evita que un nodo pueda multiplicar su influencia simplemente añadiendo miles de aristas salientes, ya que su peso total se reparte entre todas ellas.
+
+% ==============================================================================
+\section{Fundamento matemático y evolución del algoritmo}
+% ==============================================================================
+
+\subsection{Fórmula para un solo nodo, cadenas de Markov y Matriz de Google}
+
+Antes de escribir matrices, conviene mirar cómo se calcula el PageRank $PR(i)$ de un único nodo $i$ en un grafo dirigido de $N$ vértices. Si $d_j^{\text{out}}$ es el número de enlaces salientes del nodo $j$ y $\alpha \in (0,1)$ es el factor de amortiguación, la definición original de Brin y Page \cite{page1998} reparte la importancia de forma recursiva:
+\begin{equation}
+  PR(i) = \frac{1-\alpha}{N} + \alpha \sum_{j \to i} \frac{PR(j)}{d_j^{\text{out}}}.
+  \label{eq:pagerank_escalar}
+\end{equation}
+La ecuación \eqref{eq:pagerank_escalar} suma dos efectos. Con probabilidad $\alpha$, el nodo $i$ hereda parte de la importancia de los nodos $j$ que apuntan hacia él, dividida a partes iguales entre sus $d_j^{\text{out}}$ salidas. Con probabilidad $1-\alpha$, recibe una aportación fija repartida de forma uniforme entre los $N$ nodos de la red (lo que evita que los nodos sin enlaces entrantes queden a cero).
+
+Para trabajar con las $N$ ecuaciones a la vez y analizar si existe una solución única, interpretamos el movimiento aleatorio por el grafo como una cadena de Markov finita. Esto significa que un usuario imaginario salta paso a paso entre los estados $\{1,\dots,N\}$ de forma que la probabilidad de pasar al nodo $j$ en el paso siguiente depende solo del nodo $i$ donde está ahora, sin importar el camino anterior. Si guardamos esas probabilidades en una matriz $M \in \mathbb{R}^{N \times N}$, cada entrada satisface $M_{ij} \ge 0$ y cada fila suma $1$ porque desde cualquier nodo hay que saltar a algún destino ($M e = e$, siendo $e = (1,\dots,1)^T$). Una matriz con estas propiedades se llama matriz de transición estocástica por filas. Si la distribución de probabilidad en el paso $k-1$ es el vector fila $x^{(k-1)T}$, tras un paso pasa a ser $x^{(k)T} = x^{(k-1)T} M$, y el vector PageRank $\pi^T$ ($\pi_i = PR(i)$) coincide con la distribución estacionaria invariante:
+\begin{equation}
+  \pi^T M = \pi^T, \qquad \pi^T e = 1, \quad \pi \ge 0.
+  \label{eq:estacionario}
+\end{equation}
+En términos de álgebra lineal, $\pi^T$ es un autovector por la izquierda de $M$ asociado al autovalor $\lambda_1 = 1$, normalizado para que sus componentes sumen $1$.
+
+Sin embargo, pasar la fórmula \eqref{eq:pagerank_escalar} directamente a matriz a partir de la matriz de adyacencia $A \in \{0,1\}^{N \times N}$ ($A_{ij}=1$ si existe arco $i \to j$) presenta dos problemas estructurales. Si definimos $P$ normalizando las filas no nulas:
+\[
+  P_{ij} =
+  \begin{cases}
+    A_{ij}/d_i^{\text{out}}, & \text{si } d_i^{\text{out}} > 0,\\
+    0, & \text{si } d_i^{\text{out}} = 0,
+  \end{cases}
+\]
+esta matriz todavía no es una matriz de transición estocástica por filas ni garantiza un equilibrio único. Siguiendo a Langville y Meyer \cite{langville2004}, hacen falta dos correcciones consecutivas sobre $P$.
+
+En el primer paso se corrigen los nodos sumidero (\emph{dangling nodes}), es decir, aquellos nodos sin aristas salientes ($d_i^{\text{out}} = 0$) que dejan filas enteras de ceros en $P$ (por ejemplo, aeropuertos que solo reciben vuelos en los datos de tráfico aéreo estadounidense). Como una fila nula rompe la suma unitaria ($Me = e$), definimos el vector indicador $a \in \{0,1\}^N$ ($a_i = 1$ si $d_i^{\text{out}}=0$ y $0$ en caso contrario) y sustituimos cada fila nula por un vector de probabilidad $v^T > 0$ con $v^T e = 1$ (en el modelo clásico, $v^T = \frac{1}{N}e^T$):
+\[
+  \bar{P} = P + a v^T.
+\]
+Todas las filas de $\bar{P}$ suman ya $1$, pero resolver $\pi^T \bar{P} = \pi^T$ sigue sin garantizar unicidad ni convergencia en grafos reales, porque puede haber grupos cerrados sin salida (\emph{rank sinks}), componentes desconectadas o ciclos periódicos donde un proceso iterativo oscile sin detenerse.
+
+El segundo paso añade el teletransporte ponderado por $\alpha \in (0,1)$ (habitualmente $\alpha = 0{,}85$), obteniendo la Matriz de Google $G$:
+\begin{equation}
+  G = \alpha \bar{P} + (1-\alpha) e v^T = \alpha P + \bigl(\alpha a + (1-\alpha)e\bigr) v^T.
+  \label{eq:google_matrix}
+\end{equation}
+Probabilísticamente, $G$ representa a un navegante aleatorio que con probabilidad $\alpha$ sigue una arista saliente al azar (o salta según $v^T$ si está en un sumidero), y con probabilidad $1-\alpha$ salta directamente a cualquier nodo según $v^T$ \cite{page1998,hastie2009}. En el caso uniforme $v^T = \frac{1}{N}e^T$ y sin sumideros, $\pi^T G = \pi^T$ recupera exactamente la ecuación para un solo nodo \eqref{eq:pagerank_escalar}. Para garantizar que esta ecuación matricial tiene solución única recurrimos al Teorema de Perron-Frobenius (que asumimos sin demostración): toda matriz cuadrada con todas sus entradas estrictamente positivas y cuyas filas suman $1$ tiene $\lambda_1 = 1$ como valor propio simple y estrictamente mayor en módulo que todos los demás ($|\lambda_j| < 1$ para $j \ge 2$), asociado a un único vector de probabilidad $\pi^T$ con todas sus entradas positivas. En la Matriz de Google, como $v > 0$ y $\alpha \in (0,1)$, todas sus entradas cumplen $G_{ij} \ge (1-\alpha)\min_k v_k > 0$, por lo que las hipótesis del teorema se verifican de inmediato y existe un único vector estacionario positivo $\pi^T > 0$ que cumple $\pi^T G = \pi^T$.
+
+\subsection{Elección práctica de \texorpdfstring{$\alpha = 0{,}85$}{alpha = 0,85}: convergencia y estabilidad}
+
+Para calcular $\pi^T$ iterando el método de las potencias ($x^{(k)T} = x^{(k-1)T} G$ desde un vector inicial $x^{(0)T}$), el error decrece como $\alpha^k$ \cite{langville2004}: cuanto más se acerca $\alpha$ a $1$, más iteraciones hacen falta para converger, aunque el orden relativo de los nodos suele estabilizarse bastante antes. Además, usando $\pi^T e = 1$, la condición $\pi^T G = \pi^T$ puede reescribirse como un sistema lineal:
+\begin{equation}
+  \pi^T = \alpha \pi^T \bar{P} + (1-\alpha)(\pi^T e)v^T \quad \Longrightarrow \quad \pi^T(I - \alpha\bar{P}) = (1-\alpha)v^T.
+  \label{eq:linear_system}
+\end{equation}
+Cuando $\alpha$ se aproxima mucho a $1$, el sistema \eqref{eq:linear_system} se vuelve muy sensible a pequeños cambios en los enlaces de la red, mientras que valores demasiado bajos aplastan la estructura real del grafo con saltos aleatorios. El valor estándar $\alpha = 0{,}85$ busca un compromiso práctico entre respetar las conexiones y mantener el cálculo rápido y estable, como comprobaremos empíricamente en el apartado~4.3.
+
+\subsection{Por qué quedó obsoleto el PageRank estático y cómo evolucionó}
+
+El PageRank original con teletransporte uniforme ($v^T = \frac{1}{N}e^T$) funcionó bien en los inicios de Google, pero dejó de utilizarse como señal única por varias debilidades prácticas documentadas ya en \cite{page1998,langville2004}. La más conocida es la vulnerabilidad frente a granjas de enlaces (\emph{link farms}) y manipulación SEO: puesto que la puntuación se reparte según la topología pura sin evaluar el contenido ni la fiabilidad de los sitios, un grupo artificial de páginas muy enlazadas entre sí puede desviar masa de probabilidad hacia una página objetivo. A esto se suma que el vector $\pi$ es estático y único para todo el mundo: si una consulta busca documentación técnica muy específica, portales generalistas con millones de enlaces entrantes tienden a dominar los primeros puestos aunque apenas respondan a la pregunta. Además, en la Web real la matriz de adyacencia cambia de continuo, y recalcular $\pi$ desde cero sobre miles de millones de aristas supone un coste alto si se quiere actualizar con frecuencia.
+
+Para superar estas limitaciones se introdujeron extensiones apoyadas en las mismas ecuaciones. Al observar el sistema \eqref{eq:linear_system}, cambiar el vector de teletransporte uniforme por una distribución sesgada $v^T$ equivale únicamente a modificar el término independiente dejando intacta la matriz $I - \alpha\bar{P}$. Si concentramos $v^T$ en páginas elegidas por un usuario o agrupadas por categorías temáticas, obtenemos el PageRank personalizado y sensible al tema \cite{page1998,langville2004}. Una idea paralela da lugar a \emph{TrustRank}, que sitúa la masa de $v^T$ en un pequeño núcleo de páginas fiables revisadas manualmente; como la probabilidad solo fluye desde esas semillas siguiendo enlaces legítimos, las granjas de spam aisladas reciben un peso casi nulo \cite{gyongyi2004}.
+
+% ==============================================================================
+\section{Cálculo en redes grandes: potencias, Arnoldi y Nyström}
+% ==============================================================================
+
+\subsection{Método de las potencias sin construir \texorpdfstring{$G$}{G}}
+
+Aunque $\pi^T G = \pi^T$ sea un problema lineal de autovectores, resolverlo con algoritmos densos habituales (como descomposición QR o factorización LU sobre el sistema lineal) tiene coste temporal $\mathcal{O}(N^3)$ y exige memoria $\mathcal{O}(N^2)$. En una red de tamaño medio o grande, guardar una matriz $N \times N$ en memoria densa resulta inviable. El problema con la Matriz de Google $G$ es que, aunque la matriz de enlaces $P$ es muy dispersa (la mayoría de nodos conectan con unos pocos vecinos y casi todas las entradas valen cero), el término de teletransporte $(1-\alpha)e v^T$ es una matriz de rango $1$ con todas las entradas estrictamente positivas, así que $G$ es completamente densa si se llega a montar en memoria.
+
+Para esquivar ese problema, basta sustituir la expresión \eqref{eq:google_matrix} dentro de la iteración $x^{(k)T} = x^{(k-1)T} G$. Usando que $x^{(k-1)T}$ es un vector de probabilidad ($x^{(k-1)T} e = 1$) y que el producto por $(1-\alpha)ev^T$ se reduce a un escalar multiplicado por $v^T$, cada paso queda \cite{langville2004}:
+\begin{equation}
+  x^{(k)T} = \alpha x^{(k-1)T} P + \bigl(\alpha x^{(k-1)T} a + (1-\alpha)\bigr)v^T.
+  \label{eq:power_matrix_free}
+\end{equation}
+De este modo nunca hace falta almacenar $G$ ni $\bar{P}$. La matriz $P$ se guarda en formato disperso (almacenando únicamente sus $\operatorname{nnz}(P)$ entradas distintas de cero, del inglés \emph{number of non-zeros}) y cada iteración cuesta $\mathcal{O}(\operatorname{nnz}(P))$ operaciones y memoria proporcional a $\operatorname{nnz}(P) + N$. Su limitación principal aparece cuando $\alpha$ se acerca a $1$: como cada iteración descarta los vectores anteriores y solo usa $x^{(k-1)}$, el método necesita cientos o miles de pasadas.
+
+\subsection{El método de Arnoldi y su implementación en R (\texttt{ARPACK} frente a \texttt{PRPACK})}
+
+El método de las potencias calcula $x, G^T x, (G^T)^2 x, \dots$ y en cada iteración tira los vectores anteriores para quedarse solo con el último, motivo por el que se vuelve lento cuando $\alpha$ se acerca a $1$. El método de Arnoldi aprovecha ese trabajo: guarda los últimos $m$ vectores calculados ($m \ll N$), cuyo conjunto de combinaciones lineales forma el llamado subespacio de Krylov generado por $x, G^T x, \dots, (G^T)^{m-1}x$. Como esos vectores acaban apuntando casi en la misma dirección, los ortogonaliza paso a paso mediante el método de Gram-Schmidt para construir una base ortonormal $Q_m = [q_1,\dots,q_m] \in \mathbb{R}^{N \times m}$, usando solo productos dispersos del tipo \eqref{eq:power_matrix_free} sin montar nunca $G$ en memoria.
+
+Con esa base, Arnoldi proyecta el problema grande $N \times N$ sobre una matriz pequeña de tamaño $m \times m$, que ya se puede diagonalizar al instante para recuperar una aproximación muy precisa del autovector dominante $\pi$. Cuando la ventana de $m$ vectores se llena, la librería \texttt{ARPACK} \cite{lehoucq1998} reinicia el ciclo conservando únicamente las direcciones más informativas para mantener el consumo de memoria en $\mathcal{O}(mN)$.
+
+En R, la función \texttt{page\_rank()} del paquete \texttt{igraph} permite elegir el algoritmo mediante el parámetro \texttt{algo}. Por defecto utiliza \texttt{algo = "prpack"}, un motor específico para PageRank que separa primero el grafo en componentes fuertemente conexas y resuelve el sistema lineal \eqref{eq:linear_system} sin ortogonalizar vectores ni depender de un arranque aleatorio. Para forzar el método de Arnoldi hay que escribir explícitamente \texttt{page\_rank(g, algo = "arpack", damping = alpha)}.
+
+Al combinar varias direcciones a la vez, \texttt{arpack} necesita muy pocos productos matriz-vector incluso con $\alpha = 0{,}99$ y supera en velocidad tanto a potencias como a \texttt{prpack}. Con el valor habitual $\alpha = 0{,}85$, en cambio, es más lento que \texttt{prpack} porque paga el coste de ortogonalizar $m$ vectores en cada ciclo y no aprovecha la descomposición por componentes conexas. Además, como parte de un vector inicial aleatorio sobre una matriz no simétrica, algunos reinicios fallan y devuelven componentes negativas aunque el algoritmo marque convergencia.
+
+\subsection{Nota breve sobre la aproximación de Nyström}
+
+En otras técnicas multivariantes vistas en AED, como el Escalado Multidimensional (MDS) Clásico, aparecen matrices simétricas de proximidad donde diagonalizar cuesta $\mathcal{O}(N^3)$. El método de Nyström \cite{williams2001} evita ese coste eligiendo un subconjunto pequeño de $m \ll N$ puntos de referencia y reconstruyendo toda la matriz a partir de sus similitudes internas y con el resto de nodos. Aunque en MDS funciona bien sobre distancias suaves, este problema no cumple las condiciones para aplicarlo: la Matriz de Google $G$ no es simétrica ni semidefinida positiva ($G \neq G^T$) y la reconstrucción algebraica puede introducir valores negativos y romper que las filas sumen $1$, como exige la cadena de Markov.
+
+% ==============================================================================
+
+\end{document}
