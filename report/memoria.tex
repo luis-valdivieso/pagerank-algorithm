@@ -169,5 +169,211 @@ Al combinar varias direcciones a la vez, \texttt{arpack} necesita muy pocos prod
 En otras técnicas multivariantes vistas en AED, como el Escalado Multidimensional (MDS) Clásico, aparecen matrices simétricas de proximidad donde diagonalizar cuesta $\mathcal{O}(N^3)$. El método de Nyström \cite{williams2001} evita ese coste eligiendo un subconjunto pequeño de $m \ll N$ puntos de referencia y reconstruyendo toda la matriz a partir de sus similitudes internas y con el resto de nodos. Aunque en MDS funciona bien sobre distancias suaves, este problema no cumple las condiciones para aplicarlo: la Matriz de Google $G$ no es simétrica ni semidefinida positiva ($G \neq G^T$) y la reconstrucción algebraica puede introducir valores negativos y romper que las filas sumen $1$, como exige la cadena de Markov.
 
 % ==============================================================================
+\section{Estudio práctico sobre \texttt{USairports} en R}
+% ==============================================================================
+
+\subsection{Diagnóstico de la red, medidas resistentes y validación}
+
+Para comprobar estos resultados en un caso real, hemos trabajado en R con la red de rutas aéreas estadounidenses \texttt{USairports} del paquete \texttt{igraphdata}. Tras simplificar el grafo eliminando posibles bucles y rutas duplicadas entre el mismo par de aeropuertos, obtenemos una red dirigida de $N = 755$ nodos y $|E| = 8\,228$ aristas únicas (densidad $0{,}01445$). El grafo presenta $8$ nodos sumidero sin salidas registradas ($d_i^{\text{out}} = 0$) y $18$ nodos sin llegadas ($d_i^{\text{in}} = 0$), además de dividirse en $30$ componentes fuertemente conexas, con una componente gigante de $723$ aeropuertos ($95{,}8\%$).
+
+Antes de comparar algoritmos, conviene mirar la distribución univariante del grado total ($d_i^{\text{in}} + d_i^{\text{out}}$) y del PageRank ($\alpha = 0{,}85$). Como ocurre en casi todas las redes reales, ambas variables presentan una fuerte asimetría positiva a la derecha: la gran mayoría de aeropuertos regionales tiene muy pocas rutas, mientras unos pocos centros nacionales concentran cientos de conexiones. En estas situaciones, la media y la desviación típica quedan muy infladas por la cola derecha, así que calculamos también medidas resistentes como la mediana ($Me$), el recorrido intercuartílico ($RIQ = Q_3 - Q_1$), la desviación mediana absoluta ($\text{MEDA} = \text{Med}|X_i - Me|$) y la valla superior para valores extremos alejados $Q_3 + 3\,RIQ$ (Tabla~\ref{tab:eda_res}).
+
+\begin{table}[ht!]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\caption{Medidas clásicas y resistentes del grado total y el PageRank ($\alpha=0{,}85$) en \texttt{USairports}.}
+\label{tab:eda_res}
+\begin{tabular}{@{}lrrrrrrrrr@{}}
+\toprule
+\textbf{Variable} & \textbf{Media} & \textbf{Desv. típ.} & \textbf{$Q_1$} & \textbf{Mediana} & \textbf{$Q_3$} & \textbf{RIQ} & \textbf{MEDA} & \textbf{$Q_3+3\,RIQ$} & \textbf{Máximo} \\
+\midrule
+Grado total & 21{,}80 & 41{,}56 & 4{,}00 & 8{,}00 & 18{,}00 & 14{,}00 & 6{,}00 & 60{,}00 & 323{,}00 \\
+PageRank (\%) & 0{,}1325 & 0{,}1836 & 0{,}0439 & 0{,}0799 & 0{,}1349 & 0{,}0910 & 0{,}0403 & 0{,}4080 & 1{,}6347 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+La diferencia entre ambas lecturas salta a la vista en la Tabla~\ref{tab:eda_res}: la media del grado vale $21{,}80$, casi el triple que la mediana ($Me=8$), y la desviación típica ($41{,}56$) multiplica casi por siete a la $\text{MEDA}$ ($6$). En PageRank sucede lo mismo, con una media de $0{,}1325\%$ frente a una mediana de $0{,}0799\%$.
+
+Al ejecutar nuestra función \texttt{pagerank\_potencias()} con la ecuación \eqref{eq:power_matrix_free} ($\alpha=0{,}85$, tolerancia $10^{-10}$), el algoritmo converge en $101$ iteraciones. Para validar que la implementación es correcta frente al valor de referencia de \texttt{igraph::page\_rank()}, medimos tanto el error $L_1$ ($\sum_{i=1}^N |\hat{\pi}_i - \pi_i| = 4{,}63\times 10^{-10}$, que representa la discrepancia total acumulada entre ambos repartos de probabilidad sobre los $755$ aeropuertos) como la diferencia máxima por componente ($\max_i |\hat{\pi}_i - \pi_i| = 7{,}84\times 10^{-12}$, la mayor desviación individual en un solo aeropuerto). Que ambas cotas estén en el orden de la tolerancia confirma que ambos métodos devuelven prácticamente el mismo vector estacionario. La Figura~\ref{fig:mapa} proyecta los aeropuertos que tienen coordenadas válidas en el dominio estadounidense, convirtiendo el formato DMS original a longitud y latitud decimal.
+
+\begin{figure}[ht!]
+  \centering
+  \includegraphics[width=\textwidth]{../plots/01_usairports_map.pdf}
+  \caption{Mapa geográfico de \texttt{USairports} ($N=755$) coloreado según PageRank ($\alpha=0{,}85$). Además de los grandes centros continentales (\texttt{DEN}, \texttt{ATL}, \texttt{MSP}, \texttt{ORD}, \texttt{DFW}) destacan \texttt{FAI} (\#6) y \texttt{ANC} (\#9) en Alaska.}
+  \label{fig:mapa}
+\end{figure}
+
+\subsection{Grado frente a PageRank: cuellos de botella en Alaska}
+
+Aunque la correlación lineal entre el grado total y el PageRank es alta ($R^2 = 0{,}89$ en la Figura~\ref{fig:deg_pr}), varios aeropuertos se apartan claramente de la recta de ajuste. Si comparamos su puesto en el Top-10 de PageRank con su puesto por número total de rutas (Tabla~\ref{tab:top10_pr}), los cinco primeros puestos coinciden con los grandes centros continentales, pero detrás irrumpen Fairbanks (\texttt{FAI}, puesto \#6) y Anchorage (\texttt{ANC}, puesto \#9), que por grado simple quedan muy atrás (puestos $44$ y $34$). En ambos casos, tanto su grado como su PageRank superan con holgura la valla superior $Q_3 + 3\,RIQ$ ($60$ en grado y $0{,}408\%$ en PageRank): sobrepasar esa valla identifica valores atípicos extremos muy alejados del comportamiento general de la red. La razón es geográfica: decenas de aeródromos del interior de Alaska apenas operan con una o dos rutas locales y casi todos conectan a través de \texttt{FAI} o \texttt{ANC}, de modo que ambos funcionan como cuellos de botella obligados antes de enlazar con el resto del país.
+
+\begin{figure}[ht!]
+  \centering
+  \includegraphics[width=0.80\textwidth]{../plots/02_degree_vs_pagerank.pdf}
+  \caption{Grado total frente a PageRank ($\alpha=0{,}85$). En rojo, nodos que ganan al menos $80$ posiciones respecto al grado (\texttt{MRI}, $+225$); en azul, nodos que pierden al menos $80$ por redundancia regional (\texttt{TLH}, $-214$).}
+  \label{fig:deg_pr}
+\end{figure}
+
+Ese mismo contraste se repite entre los aeropuertos pequeños (los puntos rojos y azules de la Figura~\ref{fig:deg_pr}). Varios aeródromos aislados de Alaska con apenas diez rutas (dentro del rango intercuartílico habitual), encabezados por Merrill Field (\texttt{MRI}, que sube $225$ posiciones), ganan peso en PageRank porque canalizan tráfico sin rutas alternativas. Por el contrario, aeropuertos más conectados de la costa este, como Tallahassee (\texttt{TLH}, que pierde $214$ puestos), bajan en el ranking porque sus vuelos llegan a grandes centros muy concurridos donde cada conexión aporta menos peso relativo.
+
+\begin{table}[ht!]
+\centering
+\small
+\setlength{\tabcolsep}{4.5pt}
+\caption{Top-10 aeropuertos por PageRank ($\alpha=0{,}85$) frente a su puesto por grado total.}
+\label{tab:top10_pr}
+\begin{tabular}{@{}clrrrrrrr@{}}
+\toprule
+\textbf{Rank PR} & \textbf{IATA} & \textbf{Ciudad} & \textbf{$d_{\text{in}}$} & \textbf{$d_{\text{out}}$} & \textbf{Grado} & \textbf{Rank Grado} & \textbf{PR (\%)} & \textbf{Salto} \\
+\midrule
+1 & \texttt{DEN} & Denver, CO          & 161 & 161 & 322 & 2  & 1{,}635 & $+1$ \\
+2 & \texttt{ATL} & Atlanta, GA         & 160 & 163 & 323 & 1  & 1{,}380 & $-1$ \\
+3 & \texttt{MSP} & Minneapolis, MN     & 139 & 141 & 280 & 5  & 1{,}362 & $+2$ \\
+4 & \texttt{ORD} & Chicago, IL         & 147 & 152 & 299 & 3  & 1{,}284 & $-1$ \\
+5 & \texttt{DFW} & Dallas/Ft.Worth, TX & 139 & 143 & 282 & 4  & 1{,}249 & $-1$ \\
+\textbf{6} & \textbf{\texttt{FAI}} & \textbf{Fairbanks, AK} & \textbf{43} & \textbf{42} & \textbf{85} & \textbf{44} & \textbf{1{,}153} & \textbf{$+38$} \\
+7 & \texttt{LAS} & Las Vegas, NV       & 127 & 126 & 253 & 7  & 1{,}117 & $0$ \\
+8 & \texttt{DTW} & Detroit, MI         & 128 & 130 & 258 & 6  & 1{,}086 & $-2$ \\
+\textbf{9} & \textbf{\texttt{ANC}} & \textbf{Anchorage, AK} & \textbf{57} & \textbf{49} & \textbf{106} & \textbf{34} & \textbf{1{,}061} & \textbf{$+25$} \\
+10 & \texttt{IAH} & Houston, TX        & 111 & 115 & 226 & 8  & 0{,}945 & $-2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\subsection{Efecto del parámetro \texorpdfstring{$\alpha$}{alpha} en convergencia y ordenamiento}
+
+Para comprobar la influencia de $\alpha$, ejecutamos el método de las potencias con tolerancia $10^{-10}$ para $\alpha \in \{0{,}50,\, 0{,}85,\, 0{,}95,\, 0{,}99\}$. En la Figura~\ref{fig:conv_alpha} (panel izquierdo), el residuo en norma $L_1$ medido en escala logarítmica dibuja líneas rectas paralelas a las cotas teóricas $\alpha^k$. Los valores de la Tabla~\ref{tab:conv_alpha} muestran en la práctica el coste de acercar $\alpha$ a $1$: con $\alpha=0{,}85$ bastan $101$ iteraciones, con $\alpha=0{,}95$ hacen falta $277$, y con $\alpha=0{,}99$ el algoritmo alcanza el límite fijado en $1\,000$ iteraciones sin bajar de la tolerancia.
+
+\begin{figure}[ht!]
+  \centering
+  \includegraphics[width=0.78\textwidth]{../plots/03_convergence_alpha.pdf}
+  \caption{Izquierda: caída del residuo $L_1$ frente a las pendientes teóricas $\alpha^k$. Derecha: estabilización temprana de la correlación ordinal $\tau$ de Kendall respecto al vector estacionario final.}
+  \label{fig:conv_alpha}
+\end{figure}
+
+El panel derecho de la Figura~\ref{fig:conv_alpha} ilustra también la rapidez con que se estabiliza el orden relativo de los $755$ aeropuertos. Para medir cuánto coincide el ranking obtenido con el ranking exacto de cada $\alpha$, utilizamos la correlación ordinal $\tau$ de Kendall, que toma valores en $[-1,1]$ comparando todos los pares posibles de aeropuertos y midiendo la proporción de parejas que conservan el mismo orden relativo (donde $1$ indica ordenamiento idéntico). En este problema se prefiere frente a la correlación lineal de Pearson por dos razones: por un lado, interesa evaluar el orden de las posiciones más que una relación lineal exacta entre puntuaciones; por otro, la distribución de PageRank es muy asimétrica y unos pocos grandes centros dominarían la correlación de Pearson, mientras que $\tau$ depende únicamente del orden. Con $\alpha=0{,}85$, el ranking alcanza $\tau \ge 0{,}99$ en solo $8$ iteraciones ($19$ para $\tau \ge 0{,}999$), es decir, queda prácticamente cerrado en menos de una décima parte de las pasadas totales. La última columna de la Tabla~\ref{tab:conv_alpha} confirma además que alejar mucho $\alpha$ de $0{,}85$ altera bastante el orden final ($\tau = 0{,}8280$ con $\alpha=0{,}99$), justificando el valor estándar como compromiso entre rapidez y estabilidad.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Convergencia ($\text{tol}=10^{-10}$) y correlación ordinal $\tau$ de Kendall frente a $\alpha=0{,}85$.}
+\label{tab:conv_alpha}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+$\alpha$ & \textbf{Iter. totales} & \textbf{Iter. ($\tau \ge 0{,}99$)} & $\tau$ vs. $\alpha=0{,}85$ \\
+\midrule
+0{,}50 & 26     & 4   & 0{,}8618 \\
+0{,}85 & 101    & 8   & 1{,}0000 \\
+0{,}95 & 277    & 23  & 0{,}9192 \\
+0{,}99 & 1\,000 & 106 & 0{,}8280 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\FloatBarrier
+\subsection{Comparativa en R: Potencias, \texttt{PRPACK} y Arnoldi}
+
+Para contrastar los tres métodos sobre \texttt{USairports}, ejecutamos \texttt{igraph::page\_rank()} tanto con su motor por defecto (\texttt{algo = "prpack"}) como forzando el método de Arnoldi (\texttt{algo = "arpack"}) para $\alpha \in \{0{,}50,\, 0{,}85,\, 0{,}95,\, 0{,}99\}$, comparándolos con nuestra función \texttt{pagerank\_potencias()}. Dado que \texttt{arpack} arranca por defecto desde un vector inicial aleatorio, repetimos la llamada $50$ veces por cada valor de $\alpha$ (\texttt{set.seed(123)}) para medir los productos matriz-vector (\texttt{options\$numop}), los ciclos de reinicio (\texttt{options\$iter}) y la estabilidad numérica.
+
+\begin{figure}[ht!]
+  \centering
+  \includegraphics[width=0.76\textwidth]{../plots/04_arnoldi_vs_prpack.pdf}
+  \caption{Izquierda: productos matriz-vector necesarios en potencias (tope $1\,000$ en $\alpha=0{,}99$ sin converger) frente a Arnoldi (\texttt{ARPACK}). Derecha: tiempo medio de ejecución en R entre \texttt{algo = "prpack"} y \texttt{algo = "arpack"}.}
+  \label{fig:arnoldi_bench}
+\end{figure}
+
+Con $\alpha = 0{,}99$, nuestro método de potencias agota las $1\,000$ iteraciones sin alcanzar $10^{-10}$ y \texttt{prpack} sube hasta $12{,}43\text{ ms}$, mientras que \texttt{arpack} necesita $130$ productos matriz-vector ($12$ reinicios) y termina en $5{,}26\text{ ms}$ con un error mediano de $8{,}40\times 10^{-14}$ (Figura~\ref{fig:arnoldi_bench} y Tabla~\ref{tab:arnoldi_bench}). Para $\alpha \le 0{,}95$ ocurre lo contrario: con $\alpha = 0{,}85$, \texttt{prpack} tarda $1{,}57\text{ ms}$ frente a los $3{,}14\text{ ms}$ de \texttt{arpack}, porque el coste de ortogonalizar el subespacio de Krylov no compensa cuando las potencias ya convergen deprisa.
+
+Al repetir las $50$ ejecuciones de \texttt{algo = "arpack"} apareció además un fallo numérico llamativo: aunque en la mediana coincide con \texttt{prpack} hasta $10^{-12}$, en $10$ de las $50$ repeticiones con $\alpha=0{,}85$ (y en $7$ de $50$ con $\alpha=0{,}99$) devuelve vectores con entradas negativas y un error $L_1$ enorme pese a marcar convergencia (\texttt{info = 0}). Al trabajar sobre una matriz no simétrica con semilla inicial aleatoria, algún ciclo puede quedar atrapado en combinaciones erróneas, lo que explica por qué \texttt{igraph} usa \texttt{prpack} por defecto y obliga a comprobar siempre la no negatividad si se fuerza \texttt{algo = "arpack"}.
+
+\begin{table}[ht!]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4.0pt}
+\caption{Comparativa de Potencias, \texttt{PRPACK} y Arnoldi (\texttt{ARPACK}, $50$ repeticiones) en \texttt{USairports}.}
+\label{tab:arnoldi_bench}
+\begin{tabular}{@{}rrrrrrlr@{}}
+\toprule
+$\alpha$ & \textbf{Prod. Pot.} & \textbf{Prod. Arnoldi} & \textbf{Reinicios} & \textbf{\texttt{PRPACK} (ms)} & \textbf{\texttt{ARPACK} (ms)} & \textbf{Error $L_1$ med.} & \textbf{Fallos \texttt{ARPACK}} \\
+\midrule
+0{,}50 & 26     & 30  & 2  & 1{,}03  & 1{,}16 & $3{,}04\times 10^{-12}$ & 0 / 50 \\
+0{,}85 & 101    & 70  & 6  & 1{,}57  & 3{,}14 & $1{,}86\times 10^{-12}$ & 10 / 50 \\
+0{,}95 & 277    & 100 & 9  & 3{,}13  & 3{,}98 & $7{,}05\times 10^{-13}$ & 2 / 50 \\
+0{,}99 & 1\,000 & 130 & 12 & 12{,}43 & 5{,}26 & $8{,}40\times 10^{-14}$ & 7 / 50 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{PageRank personalizado desde Anchorage}
+
+Para ilustrar el PageRank personalizado (PPR) comentado en el apartado~2.3, basta pasar a \texttt{pagerank\_potencias()} un vector de teletransporte concentrado en Anchorage ($v^T = e_{\text{ANC}}^T$), manteniendo exactamente igual la matriz de rutas $P$. En términos del navegante aleatorio, cada vez que salta con probabilidad $1-\alpha$ o desde un sumidero vuelve siempre a Anchorage, de modo que la puntuación mide qué nodos reciben más tráfico al partir de ese aeropuerto. Como recoge la Tabla~\ref{tab:ppr_anc}, el Top-10 continental de la Tabla~\ref{tab:top10_pr} desaparece por completo y los seis primeros puestos pasan a estar ocupados por Alaska: \texttt{ANC} encabeza el ranking con un $19{,}394\%$, \texttt{FAI} ocupa el segundo lugar, e Iliamna (\texttt{ILI}, puesto \#72 en el ranking global) y Kotzebue (\texttt{OTZ}, puesto \#35) suben al tercer y cuarto puesto.
+
+\begin{table}[ht!]
+\centering
+\small
+\caption{Top-6 de PageRank personalizado con teletransporte en Anchorage ($v^T = e_{\text{ANC}}^T$, $\alpha=0{,}85$).}
+\label{tab:ppr_anc}
+\begin{tabular}{@{}cllrr@{}}
+\toprule
+\textbf{Rank PPR} & \textbf{IATA} & \textbf{Ciudad} & \textbf{PPR (\%)} & \textbf{Rank global} \\
+\midrule
+1 & \texttt{ANC} & Anchorage, AK   & 19{,}394 & 9  \\
+2 & \texttt{FAI} & Fairbanks, AK   & 1{,}828  & 6  \\
+3 & \texttt{ILI} & Iliamna, AK     & 1{,}449  & 72 \\
+4 & \texttt{OTZ} & Kotzebue, AK    & 1{,}370  & 35 \\
+5 & \texttt{AKN} & King Salmon, AK & 1{,}318  & 43 \\
+6 & \texttt{BET} & Bethel, AK      & 1{,}301  & 19 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\vspace{-0.4em}
+% ==============================================================================
+\section{Conclusiones}
+% ==============================================================================
+
+Pasar de la ecuación para un solo nodo a la Matriz de Google ($P \to \bar{P} \to G$) corrige los nodos sumidero y permite aplicar el Teorema de Perron-Frobenius para asegurar un único vector estacionario $\pi$. El valor habitual $\alpha = 0{,}85$ mantiene un término medio entre respetar las rutas de la red y converger en pocas pasadas, sin la lentitud ni la sensibilidad que aparecen al acercarse a $\alpha = 0{,}99$. En \texttt{USairports}, las medianas y vallas resistentes junto con PageRank sacan a la luz cuellos de botella en Alaska que el grado simple no muestra, y cambiar únicamente $v^T$ transforma ese ranking global en un análisis local desde un aeropuerto concreto sin tocar el grafo.
+
+En el cálculo sobre redes grandes, la aproximación de Nyström sirve para matrices simétricas de similitud como en MDS, pero rompe las propiedades de cadena de Markov de $G$. En R, el motor por defecto \texttt{algo = "prpack"} es la opción más rápida y fiable para valores habituales de $\alpha$. Forzar Arnoldi (\texttt{algo = "arpack"}) solo compensa cuando $\alpha$ se acerca a $1$ para bajar los productos matriz-vector, y aun entonces conviene asumir el coste de ortogonalización y comprobar siempre que la semilla aleatoria no produzca entradas negativas ni vectores erróneos.
+
+\vspace{0.35em}
+\noindent{\footnotesize\textit{Nota sobre herramientas de apoyo:} Para la elaboración de este documento se han utilizado de forma puntual herramientas de IA generativa como apoyo en maquetación \LaTeX, revisión de redacción y depuración de código R, validando personalmente las fórmulas, ejecuciones y resultados numéricos.}
+
+\vspace{-0.7em}
+\begin{thebibliography}{9}
+\small
+\setlength{\itemsep}{-1pt}
+\setlength{\parskip}{0pt}
+\bibitem{page1998}
+Page, L., Brin, S., Motwani, R., y Winograd, T. (1998).
+\textit{The PageRank Citation Ranking: Bringing Order to the Web}. Technical Report, Stanford InfoLab.
+
+\bibitem{langville2004}
+Langville, A.~N., y Meyer, C.~D. (2004).
+Deeper Inside PageRank. \textit{Internet Mathematics}, 1(3), 335--380.
+
+\bibitem{hastie2009}
+Hastie, T., Tibshirani, R., y Friedman, J. (2009).
+\textit{The Elements of Statistical Learning} (2.\textsuperscript{a} ed., Sec.~14.10: Google PageRank). Springer.
+
+\bibitem{williams2001}
+Williams, C.~K.~I., y Seeger, M. (2001).
+Using the Nyström Method to Speed Up Kernel Machines. \textit{NeurIPS}, 13, 682--688.
+
+\bibitem{lehoucq1998}
+Lehoucq, R.~B., Sorensen, D.~C., y Yang, C. (1998).
+\textit{ARPACK Users' Guide: Solution of Large-Scale Eigenvalue Problems with Implicitly Restarted Arnoldi Methods}. SIAM.
+
+\bibitem{tukey1977}
+Tukey, J.~W. (1977).
+\textit{Exploratory Data Analysis}. Addison-Wesley.
+
+\bibitem{gyongyi2004}
+Gyöngyi, Z., Garcia-Molina, H., y Pedersen, J. (2004).
+Combating Web Spam with TrustRank. \textit{Proceedings of the 30th International Conference on Very Large Data Bases (VLDB)}, 576--587.
+\end{thebibliography}
 
 \end{document}
