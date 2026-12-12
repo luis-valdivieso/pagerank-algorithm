@@ -1,0 +1,382 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[scaled=0.95]{helvet}
+\renewcommand{\familydefault}{\sfdefault}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+\usepackage{xcolor}
+\usepackage{colortbl}
+\usepackage[most]{tcolorbox}
+
+% --- Paleta académica ---
+\definecolor{ugrnavy}{HTML}{1B365D}
+\definecolor{ugrorange}{HTML}{D95F02}
+\definecolor{ugrbg}{HTML}{F4F6F9}
+\definecolor{ugrborder}{HTML}{D8E0EA}
+\definecolor{ugrtext}{HTML}{1F2933}
+\definecolor{ugrgray}{HTML}{5A6675}
+\definecolor{ugrtint}{HTML}{FFF5EC}
+
+% --- Tema limpio y sin barras laterales ---
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{background canvas}{bg=white}
+\setbeamercolor{normal text}{fg=ugrtext}
+\setbeamercolor{frametitle}{fg=ugrnavy}
+\setbeamercolor{itemize item}{fg=ugrorange}
+\setbeamertemplate{itemize item}{\raise0.15ex\hbox{\scriptsize$\blacktriangleright$}}
+
+\setbeamersize{text margin left=0.85cm, text margin right=0.85cm}
+
+% Cabecera minimalista (sin exceder \textwidth)
+\setbeamertemplate{frametitle}{%
+  \vspace*{0.3em}%
+  \begin{beamercolorbox}[wd=\textwidth,leftskip=0pt,rightskip=0pt]{frametitle}%
+    {\large\bfseries\insertframetitle}\\[-0.28em]
+    {\color{ugrorange}\rule{2.4cm}{1.6pt}}{\color{ugrborder}\rule{\dimexpr\textwidth-2.4cm\relax}{0.6pt}}%
+  \end{beamercolorbox}%
+  \vspace*{-0.2em}%
+}
+
+% Pie discreto a ancho completo sin \\ ni overfull
+\setbeamertemplate{footline}{%
+  \ifnum\theframenumber>1\relax
+    \vbox{%
+      \hbox to \paperwidth{\hspace*{0.85cm}{\color{ugrborder}\rule{\dimexpr\paperwidth-1.7cm\relax}{0.4pt}}\hspace*{0.85cm}}%
+      \kern3pt
+      \hbox to \paperwidth{%
+        \hspace*{0.85cm}%
+        {\fontsize{7.5}{9}\selectfont\color{ugrgray}El algoritmo PageRank de Google \;\textbar\; Análisis Exploratorio de Datos (UGR)}%
+        \hfill%
+        {\fontsize{7.5}{9}\selectfont\bfseries\color{ugrnavy}\insertframenumber\,/\,\inserttotalframenumber}%
+        \hspace*{0.85cm}%
+      }%
+      \kern5pt
+    }%
+  \fi
+}
+
+% --- Cajas reutilizables ---
+\tcbset{
+  card/.style={
+    enhanced,
+    colback=ugrbg,
+    colframe=ugrborder,
+    boxrule=0.6pt,
+    arc=3pt,
+    left=7pt, right=7pt, top=5pt, bottom=5pt,
+    before upper={\raggedright},
+    borderline west={2.4pt}{0pt}{ugrnavy}
+  },
+  accentcard/.style={
+    enhanced,
+    colback=ugrtint,
+    colframe=ugrorange!45!white,
+    boxrule=0.7pt,
+    arc=3pt,
+    left=7pt, right=7pt, top=5pt, bottom=5pt,
+    before upper={\raggedright},
+    borderline west={2.6pt}{0pt}{ugrorange}
+  },
+  formulabox/.style={
+    enhanced,
+    colback=ugrbg,
+    colframe=ugrnavy!35!white,
+    boxrule=0.8pt,
+    arc=4pt,
+    left=9pt, right=9pt, top=6pt, bottom=6pt
+  }
+}
+
+\newcommand{\numcircle}[2]{%
+  \tikz[baseline=(char.base)]{%
+    \node[circle,fill=#1,text=white,inner sep=1.4pt,minimum size=13pt,font=\scriptsize\bfseries] (char) {#2};%
+  }%
+}
+
+\begin{document}
+\shorthandoff{"}
+
+% ==============================================================================
+% DIAPOSITIVA 1: Portada y gancho
+% ==============================================================================
+\begin{frame}[plain]
+  \vspace*{0.45cm}
+  \begin{tikzpicture}[remember picture,overlay]
+    \fill[ugrnavy] (current page.north west) rectangle ([yshift=-0.22cm]current page.north east);
+    \fill[ugrorange] (current page.north west) rectangle ([xshift=4.2cm,yshift=-0.22cm]current page.north west);
+  \end{tikzpicture}
+
+  {\footnotesize\bfseries\color{ugrgray}\MakeUppercase{Universidad de Granada \;\textbar\; Doble Grado en Ingeniería Informática y Matemáticas}}
+
+  \vspace{0.7cm}
+  {\fontsize{24}{28}\selectfont\bfseries\color{ugrnavy} El algoritmo PageRank de Google}
+
+  \vspace{0.25cm}
+  {\large\color{ugrgray} De cadenas de Markov al análisis exploratorio de redes}
+
+  \vspace{0.7cm}
+  \begin{tcolorbox}[card,left=10pt,right=10pt,top=8pt,bottom=8pt,before upper={\centering}]
+    \footnotesize
+    \textbf{\color{ugrnavy}1.} Modelo de Markov \;\;{\color{ugrorange}\textbullet}\;\;
+    \textbf{\color{ugrnavy}2.} Cálculo en redes grandes \;\;{\color{ugrorange}\textbullet}\;\;
+    \textbf{\color{ugrnavy}3.} Análisis en R con \texttt{USairports}
+  \end{tcolorbox}
+
+  \vfill
+  {\color{ugrborder}\rule{\textwidth}{0.6pt}}\\[0.45em]
+  {\small\bfseries\color{ugrnavy} Luis Esteban Valdivieso González}
+  \hfill
+  {\small\color{ugrgray} Análisis Exploratorio de Datos \;\textbar\; Diciembre de 2026}
+  \vspace*{0.2cm}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 2: Por qué contar conexiones engaña (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{Por qué contar conexiones engaña}
+  \begin{tcolorbox}[card,top=4pt,bottom=4pt]
+    \footnotesize\textbf{\color{ugrnavy}Enfoque AED:} aprendizaje no supervisado (sin variable respuesta) y \textbf{escepticismo de Tukey} ante resúmenes simples como el grado de entrada ($d_{\text{in}}$).
+  \end{tcolorbox}
+
+  \vspace{0.02cm}
+  \begin{center}
+    \begin{tikzpicture}[
+      scale=0.85, every node/.style={transform shape},
+      hub/.style={circle,draw=ugrnavy,fill=ugrnavy!12,very thick,minimum size=8.2mm,font=\normalsize\bfseries,text=ugrnavy},
+      nodeA/.style={circle,draw=ugrnavy,fill=ugrorange!15,very thick,minimum size=8.2mm,font=\normalsize\bfseries,text=ugrnavy},
+      norm/.style={circle,draw=ugrgray!70,fill=ugrbg,thick,minimum size=7.2mm,font=\small\bfseries,text=ugrtext},
+      arrStrong/.style={-{Stealth[length=2.5mm]},very thick,draw=ugrorange},
+      arrWeak/.style={-{Stealth[length=2.1mm]},thick,draw=ugrgray!75}
+    ]
+      % Caso A
+      \node[hub]   (H) at (0, 1.0) {$H$};
+      \node[nodeA] (A) at (4.7, 1.0) {$A$};
+      \draw[arrStrong] (H) -- node[above=3pt,font=\footnotesize\bfseries,text=ugrorange]{1 enlace de alto peso (hub)} (A);
+      \node[right=0.45cm of A,align=left,font=\small] {%
+        \textbf{\color{ugrnavy}$d_{\text{in}}(A) = 1$}\\[-0.1em]
+        {\footnotesize\color{ugrgray}Hereda importancia directa de $H$}%
+      };
+
+      % Caso B
+      \node[norm] (P1) at (-0.6, 0.12) {$P_1$};
+      \node[norm] (P2) at (-0.6, -0.55) {$P_2$};
+      \node[norm] (P3) at (-0.6, -1.22) {$P_3$};
+      \node[norm] (B)  at (4.7, -0.55) {$B$};
+      \draw[arrWeak] (P1) -- (B);
+      \draw[arrWeak] (P2) -- node[fill=white,inner sep=2pt,font=\footnotesize,text=ugrgray]{3 enlaces débiles} (B);
+      \draw[arrWeak] (P3) -- (B);
+      \node[right=0.45cm of B,align=left,font=\small] {%
+        \textbf{\color{ugrgray}$d_{\text{in}}(B) = 3$}\\[-0.1em]
+        {\footnotesize\color{ugrgray}Solo recibe conexiones periféricas}%
+      };
+    \end{tikzpicture}
+  \end{center}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s2,top=4pt,bottom=4pt]
+        \footnotesize\textbf{\color{ugrnavy}Importancia recursiva:} un nodo pesa más cuando recibe enlaces de otros nodos relevantes.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s2,top=4pt,bottom=4pt]
+        \footnotesize\textbf{\color{ugrorange}Reparto entre salidas:} cada emisor divide su peso por igual entre sus $d^{\text{out}}$ salidas.
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 3: La ecuación para un nodo (FÓRMULA 1/3)
+% ==============================================================================
+\begin{frame}{La ecuación para un nodo: el navegante aleatorio}
+  \begin{tcolorbox}[formulabox,top=5pt,bottom=5pt]
+    \centering
+    {\LARGE
+      $\displaystyle
+      PR(i) \;=\;
+      {\color{ugrorange}\frac{1-\alpha}{N}}
+      \;+\;
+      {\color{ugrnavy}\alpha \sum_{j \to i} \frac{PR(j)}{d_j^{\text{out}}}}
+      $
+    }
+  \end{tcolorbox}
+
+  \vspace{0.16cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s3]
+        \small
+        {\bfseries\color{ugrorange}Salto aleatorio $\;(1-\alpha = 15\%)$}\\[0.35em]
+        El navegante ignora los enlaces actuales y salta de forma uniforme a cualquiera de los $N$ nodos de la red.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s3]
+        \small
+        {\bfseries\color{ugrnavy}Navegación por enlaces $\;(\alpha = 85\%)$}\\[0.35em]
+        Sigue al azar una salida del nodo $j$; cada nodo hereda parte de la importancia de quienes apuntan hacia él.
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.16cm}
+  \begin{tcolorbox}[card,colback=ugrnavy,colframe=ugrnavy,coltext=white,top=5pt,bottom=5pt,before upper={}]
+    \centering\small
+    \textbf{$PR(i)$} = porcentaje de tiempo que pasa el navegante aleatorio en el nodo $i$ a largo plazo.
+  \end{tcolorbox}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 4: De la red a la cadena de Markov
+% ==============================================================================
+\begin{frame}{De la red a la cadena de Markov}
+  \footnotesize Partimos de la matriz de adyacencia $A \in \{0,1\}^{N \times N}$ ($A_{ij} = 1$ si existe el arco $i \to j$) y normalizamos por filas para formar la matriz de enlaces $P$:
+
+  \vspace{0.10cm}
+  \begin{tcolorbox}[formulabox,top=4pt,bottom=4pt]
+    \setlength{\abovedisplayskip}{2pt}
+    \setlength{\belowdisplayskip}{2pt}
+    \[
+      P_{ij} = \begin{cases}
+        A_{ij} / d_i^{\text{out}}, & \text{si } d_i^{\text{out}} > 0, \\[0.15em]
+        0, & \text{si } d_i^{\text{out}} = 0.
+      \end{cases}
+    \]
+  \end{tcolorbox}
+
+  \vspace{0.12cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s4a,top=4pt,bottom=4pt]
+        {\footnotesize\bfseries\color{ugrnavy}Paso de la cadena}\\[0.2em]
+        \footnotesize Tras un salto del navegante, la distribución de probabilidad cambia según $x^{(k)T} = x^{(k-1)T} M$.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s4a,top=4pt,bottom=4pt]
+        {\footnotesize\bfseries\color{ugrnavy}Equilibrio estacionario}\\[0.2em]
+        \footnotesize Buscamos la distribución fija $\pi^T M = \pi^T$, con $\pi^T e = 1$ y $\pi \ge 0$ ($e$: vector de unos).
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.12cm}
+  \begin{tcolorbox}[accentcard,top=4pt,bottom=4pt]
+    \footnotesize En redes reales, $P$ todavía no garantiza un equilibrio único; hacen falta dos correcciones.
+  \end{tcolorbox}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 5: Dos correcciones: la Matriz de Google
+% ==============================================================================
+\begin{frame}{Dos correcciones: la Matriz de Google}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s5corr,top=3.5pt,bottom=3.5pt]
+        {\bfseries\color{ugrnavy}\numcircle{ugrnavy}{1} Nodos sumidero}\\[0.2em]
+        \footnotesize Filas de ceros en $P$ ($d_i^{\text{out}} = 0$). Con el indicador $a$ ($a_i = 1$ si es sumidero, $0$ si no) se rellenan con el salto $v^T > 0$:
+        \setlength{\abovedisplayskip}{3pt}
+        \setlength{\belowdisplayskip}{2pt}
+        \[\bar{P} = P + a v^T\]
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s5corr,top=3.5pt,bottom=3.5pt]
+        {\bfseries\color{ugrorange}\numcircle{ugrorange}{2} Grupos cerrados y ciclos}\\[0.2em]
+        \footnotesize El teletransporte añade salto con probabilidad $(1-\alpha)$ y evita trampas y ciclos periódicos:
+        \setlength{\abovedisplayskip}{3pt}
+        \setlength{\belowdisplayskip}{2pt}
+        \[G = \alpha \bar{P} + (1-\alpha) e v^T\]
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+
+  \vspace{0.12cm}
+  \begin{tcolorbox}[formulabox,top=4pt,bottom=4pt]
+    \centering\small
+    \textbf{\color{ugrnavy}Dinámica y equilibrio final:}\quad
+    $x^{(k)T} = x^{(k-1)T} G$ \quad hacia \quad $\pi^T G = \pi^T$
+  \end{tcolorbox}
+
+  \vspace{0.12cm}
+  \begin{tcolorbox}[card,top=4pt,bottom=4pt]
+    \footnotesize Como $v^T > 0$ y $\alpha \in (0,1)$, todas las entradas de $G$ son positivas y sus filas suman $1$. El \textbf{Teorema de Perron-Frobenius} garantiza un único ranking positivo.
+  \end{tcolorbox}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 6: Por qué evolucionó el PageRank estático de 1998 (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{Por qué evolucionó el PageRank estático de 1998}
+  \vspace{0.1cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s6evol,top=8pt,bottom=8pt]
+        {\normalsize\bfseries\color{ugrorange}Límites del modelo clásico}\\[0.6em]
+        \small
+        \begin{itemize}\setlength{\itemsep}{0.75em}
+          \item \textbf{Granjas de enlaces:} manipulación SEO artificial sin evaluar contenido.
+          \item \textbf{Ranking global único:} ignora el tema o contexto de la consulta.
+          \item \textbf{Web en cambio continuo:} recalcular toda la red desde cero es lento.
+        \end{itemize}
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s6evol,top=8pt,bottom=8pt]
+        {\normalsize\bfseries\color{ugrnavy}Variantes modificando $v^T$}\\[0.6em]
+        \small
+        \begin{itemize}\setlength{\itemsep}{0.85em}
+          \item Basta \textbf{sesgar el vector de salto $v^T$} sin reconstruir la matriz de enlaces.
+          \item \textbf{PageRank personalizado (PPR):} concentra $v^T$ en un nodo o conjunto de nodos de interés para obtener rankings locales o temáticos.
+        \end{itemize}
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 6: Redes grandes: Potencias, Arnoldi y por qué NO Nyström (FÓRMULA 3/3)
+% ==============================================================================
+\begin{frame}{Cálculo en redes grandes: Potencias, Arnoldi y R}
+  \small\textbf{\color{ugrnavy}Problema de escala:} la matriz de enlaces $P$ es muy dispersa, pero $G$ resulta completamente densa ($\mathcal{O}(N^2)$ en memoria).
+
+  \vspace{0.18cm}
+  \begin{tcolorbox}[formulabox,top=4pt,bottom=4pt]
+    \centering
+    {\large $x^{(k)T} = \alpha\, x^{(k-1)T} P + \bigl(\alpha\, x^{(k-1)T} a + (1-\alpha)\bigr) v^T$}
+  \end{tcolorbox}
+
+  \vspace{0.14cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.31\textwidth}
+      \begin{tcolorbox}[card,equal height group=s6,top=5pt,bottom=5pt]
+        {\small\bfseries\color{ugrnavy}Potencias}\\[0.35em]
+        \footnotesize Simple y disperso (solo usa los enlaces existentes), pero lento cuando $\alpha \to 1$ porque descarta iteraciones previas.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.335\textwidth}
+      \begin{tcolorbox}[card,equal height group=s6,top=5pt,bottom=5pt]
+        {\small\bfseries\color{ugrnavy}Arnoldi frente a \texttt{prpack}}\\[0.35em]
+        \footnotesize Arnoldi (\texttt{arpack}) combina $m$ iteraciones previas en una matriz pequeña; \texttt{prpack} (defecto en R) resuelve el sistema lineal aprovechando la estructura del grafo de forma determinista.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.325\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s6,top=5pt,bottom=5pt]
+        {\small\bfseries\color{ugrorange}Otros enfoques matriciales}\\[0.35em]
+        \footnotesize Aproximaciones como Nyström funcionan sobre matrices simétricas (como en MDS clásico); aquí $G \neq G^T$ y aproximarla puede introducir valores negativos y romper la cadena de Markov.
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+
+\end{document}
