@@ -378,5 +378,159 @@
   \end{columns}
 \end{frame}
 
+% ==============================================================================
+% DIAPOSITIVA 7: Caso real en R: USairports y medidas resistentes (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{Caso real en R: \texttt{USairports} y medidas resistentes}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.41\textwidth}
+      \begin{tcolorbox}[card,top=1pt,bottom=1pt,left=6pt,right=6pt]
+        {\footnotesize\bfseries\color{ugrnavy}Red aérea dirigida}\\[0.05em]
+        \scriptsize $N = 755$ aeropuertos, $|E| = 8\,228$ rutas únicas y $8$ nodos sumidero.
+      \end{tcolorbox}
+      \vspace{0.02cm}
+      \begin{tcolorbox}[accentcard,top=1pt,bottom=1pt,left=6pt,right=6pt]
+        {\footnotesize\bfseries\color{ugrorange}Asimetría derecha (medidas resistentes)}\\[0.08em]
+        \scriptsize
+        \textbf{Grado:} Media $21{,}80$ vs. Mediana $8{,}00$\\
+        \phantom{\textbf{Grado:} }Desv. típ. $41{,}56$ vs. MEDA $6{,}00$\\[0.08em]
+        \textbf{PR:} Media $0{,}1325\%$ vs. Mediana $0{,}0799\%$
+      \end{tcolorbox}
+      \vspace{0.02cm}
+      \begin{tcolorbox}[card,top=1pt,bottom=1pt,left=6pt,right=6pt]
+        {\footnotesize\bfseries\color{ugrnavy}Validación en R}\\[0.05em]
+        \scriptsize \texttt{pagerank\_potencias()} aplica la iteración dispersa sin montar $G$; converge en $101$ pasos y coincide con \texttt{igraph} hasta $10^{-10}$.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.575\textwidth}
+      \centering
+      \vspace*{0.28cm}
+      \includegraphics[width=0.92\textwidth,trim=6.5cm 0.5cm 6.5cm 0.1cm,clip]{../plots/01_usairports_map.pdf}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 8: Grado frente a PageRank: cuellos de botella en Alaska (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{Grado frente a PageRank: cuellos de botella en Alaska}
+  \begin{center}
+    \includegraphics[width=\textwidth,height=4.1cm,keepaspectratio]{../plots/02_degree_vs_pagerank.pdf}
+  \end{center}
+
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.33\textwidth}
+      \begin{tcolorbox}[card,equal height group=s8,top=3pt,bottom=3pt]
+        {\footnotesize\bfseries\color{ugrnavy}Tendencia global}\\[0.15em]
+        \scriptsize Relación lineal fuerte ($R^2 = 0{,}89$, rutas casi bidireccionales), pero los puntos separados de la recta marcan los nodos críticos.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.345\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s8,top=3pt,bottom=3pt]
+        {\footnotesize\bfseries\color{ugrorange}Extremadamente alejados en PR ($> Q_3 + 3\,\text{RIQ}$)}\\[0.15em]
+        \scriptsize Fairbanks (\texttt{FAI}, \#44 $\to$ \#6, $+38$) y Anchorage (\texttt{ANC}, \#34 $\to$ \#9, $+25$) canalizan Alaska.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.295\textwidth}
+      \begin{tcolorbox}[card,equal height group=s8,top=3pt,bottom=3pt]
+        {\footnotesize\bfseries\color{ugrnavy}Periferia frente a redundancia}\\[0.15em]
+        \scriptsize Merrill Field (\texttt{MRI}) sube $225$ puestos; Tallahassee (\texttt{TLH}) baja $214$.
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 9: Elección del parámetro alpha = 0,85 (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{Elección del parámetro $\alpha = 0{,}85$}
+  \begin{center}
+    \includegraphics[width=0.90\textwidth,height=4cm,keepaspectratio]{../plots/03_convergence_alpha.pdf}
+  \end{center}
+
+  \vspace{0.02cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s9,top=4pt,bottom=4pt]
+        {\footnotesize\bfseries\color{ugrnavy}Decaimiento geométrico $\alpha^k$}\\[0.2em]
+        \scriptsize Con $\alpha = 0{,}85$ converge en $101$ iteraciones; al subir a $\alpha = 0{,}99$, potencias agota el tope de $1\,000$ pasos sin alcanzar $10^{-10}$.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s9,top=4pt,bottom=4pt]
+        {\footnotesize\bfseries\color{ugrorange}Correlación ordinal ($\tau$ de Kendall)}\\[0.2em]
+        \scriptsize El ranking se estabiliza mucho antes que los valores: en $\alpha = 0{,}85$ alcanza $\tau \ge 0{,}99$ en solo $8$ pasos ($\tau$ no se distorsiona por los grandes \emph{hubs}).
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 10: Comparativa en R: Potencias, prpack y Arnoldi (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{Comparativa en R: Potencias, \texttt{prpack} y Arnoldi}
+  \begin{center}
+    \includegraphics[width=0.90\textwidth,height=3.65cm,keepaspectratio]{../plots/04_arnoldi_vs_prpack.pdf}
+  \end{center}
+
+  \vspace{0.02cm}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[card,equal height group=s10,top=4pt,bottom=4pt]
+        {\footnotesize\bfseries\color{ugrnavy}Eficiencia en la práctica}\\[0.2em]
+        \scriptsize \texttt{prpack} es la opción más rápida para valores habituales ($\alpha \le 0{,}95$). Arnoldi solo adelanta al acercarse a $\alpha = 0{,}99$, al necesitar muchos menos productos matriz-vector.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.485\textwidth}
+      \begin{tcolorbox}[accentcard,equal height group=s10,top=4pt,bottom=4pt]
+        {\footnotesize\bfseries\color{ugrorange}Estabilidad de \texttt{arpack} ($50$ pruebas)}\\[0.2em]
+        \scriptsize Con arranque aleatorio, \texttt{arpack} falla en $10$ de $50$ ejecuciones con $\alpha = 0{,}85$, devolviendo entradas negativas pese a marcar convergencia.
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
+
+% ==============================================================================
+% DIAPOSITIVA 11: PageRank personalizado desde Anchorage y conclusiones (SIN fórmulas)
+% ==============================================================================
+\begin{frame}{PageRank personalizado desde Anchorage y conclusiones}
+  \begin{columns}[T,onlytextwidth]
+    \begin{column}{0.425\textwidth}
+      {\small\bfseries\color{ugrnavy}Top-6 desde Anchorage (salto fijo en \texttt{ANC}, $\alpha = 0{,}85$)}\\[0.3em]
+      \footnotesize
+      \begin{tabular}{clrr}
+        \toprule
+        \textbf{Rank} & \textbf{IATA} & \textbf{PPR (\%)} & \textbf{Global} \\
+        \midrule
+        \rowcolor{ugrtint}
+        1 & \texttt{ANC} & 19{,}394 & \#9  \\
+        2 & \texttt{FAI} & 1{,}828  & \#6  \\
+        3 & \texttt{ILI} & 1{,}449  & \#72 \\
+        4 & \texttt{OTZ} & 1{,}370  & \#35 \\
+        5 & \texttt{AKN} & 1{,}318  & \#43 \\
+        6 & \texttt{BET} & 1{,}301  & \#19 \\
+        \bottomrule
+      \end{tabular}
+      \\[0.35em]
+      \begin{tcolorbox}[accentcard,top=3.5pt,bottom=3.5pt]
+        \footnotesize Cambiando solo $v^T$, el Top-10 continental desaparece por completo.
+      \end{tcolorbox}
+    \end{column}
+    \begin{column}{0.545\textwidth}
+      {\small\bfseries\color{ugrnavy}Conclusiones}\\[0.2em]
+      \begin{tcolorbox}[card,top=2.5pt,bottom=2.5pt]
+        \scriptsize\numcircle{ugrnavy}{1}\; \textbf{Modelo con garantía y flexible:} dos correcciones mínimas sobre los enlaces aseguran un ranking único (Perron-Frobenius), y cambiar solo $v^T$ convierte un ranking global en uno local sin tocar el grafo.
+      \end{tcolorbox}
+      \vspace{0.04cm}
+      \begin{tcolorbox}[accentcard,top=2.5pt,bottom=2.5pt]
+        \scriptsize\numcircle{ugrorange}{2}\; \textbf{Enfoque en AED:} en redes muy asimétricas, contar rutas engaña; combinar medidas resistentes con PageRank detecta cuellos de botella (como Alaska) que el grado simple no muestra.
+      \end{tcolorbox}
+      \vspace{0.04cm}
+      \begin{tcolorbox}[card,top=2.5pt,bottom=2.5pt]
+        \scriptsize\numcircle{ugrnavy}{3}\; \textbf{Criterio práctico en R:} nunca se construye la matriz densa $G$; \texttt{prpack} es el motor más rápido y fiable por defecto, mientras que Arnoldi solo compensa cerca de $\alpha = 0{,}99$ validando siempre la no negatividad.
+      \end{tcolorbox}
+    \end{column}
+  \end{columns}
+\end{frame}
 
 \end{document}
